@@ -53,9 +53,7 @@ def resolve_reference(
 
     output = context.get_output(ref.node_id)
     if output is None:
-        raise ReferenceResolutionError(
-            f"Referenced node '{ref.node_id}' produced no output."
-        )
+        raise ReferenceResolutionError(f"Referenced node '{ref.node_id}' produced no output.")
 
     current: Any = output
     for segment in parts:
@@ -74,9 +72,7 @@ def resolve_reference(
 def resolve_params(value: Any, context: ExecutionContext, *, depth: int = 0) -> Any:
     """Recursively resolve NodeOutputRef values in tool parameters without eval/exec."""
     if depth > MAX_REF_DEPTH:
-        raise ReferenceResolutionError(
-            f"Parameter nesting exceeds max depth {MAX_REF_DEPTH}."
-        )
+        raise ReferenceResolutionError(f"Parameter nesting exceeds max depth {MAX_REF_DEPTH}.")
 
     if isinstance(value, NodeOutputRef):
         return resolve_reference(value, context).value
@@ -86,10 +82,7 @@ def resolve_params(value: Any, context: ExecutionContext, *, depth: int = 0) -> 
         return resolve_reference(ref, context).value
 
     if isinstance(value, dict):
-        return {
-            k: resolve_params(v, context, depth=depth + 1)
-            for k, v in value.items()
-        }
+        return {k: resolve_params(v, context, depth=depth + 1) for k, v in value.items()}
 
     if isinstance(value, list):
         return [resolve_params(item, context, depth=depth + 1) for item in value]

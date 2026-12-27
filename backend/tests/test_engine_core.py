@@ -123,39 +123,51 @@ def test_condition_evaluator_operators_and_truncated_safety() -> None:
         },
     )
 
-    assert evaluate_condition(
-        ConditionExpression(
-            left=NodeOutputRef(node_id="fetch", path="count"),
-            operator=ConditionOperator.GT,
-            right=5,
-        ),
-        ctx,
-    )[0] is True
+    assert (
+        evaluate_condition(
+            ConditionExpression(
+                left=NodeOutputRef(node_id="fetch", path="count"),
+                operator=ConditionOperator.GT,
+                right=5,
+            ),
+            ctx,
+        )[0]
+        is True
+    )
 
-    assert evaluate_condition(
-        ConditionExpression(
-            left=NodeOutputRef(node_id="fetch", path="text"),
-            operator=ConditionOperator.CONTAINS,
-            right="login",
-        ),
-        ctx,
-    )[0] is True
+    assert (
+        evaluate_condition(
+            ConditionExpression(
+                left=NodeOutputRef(node_id="fetch", path="text"),
+                operator=ConditionOperator.CONTAINS,
+                right="login",
+            ),
+            ctx,
+        )[0]
+        is True
+    )
 
-    assert evaluate_condition(
-        ConditionExpression(
-            left=NodeOutputRef(node_id="fetch", path="empty_list"),
-            operator=ConditionOperator.IS_EMPTY,
-        ),
-        ctx,
-    )[0] is True
+    assert (
+        evaluate_condition(
+            ConditionExpression(
+                left=NodeOutputRef(node_id="fetch", path="empty_list"),
+                operator=ConditionOperator.IS_EMPTY,
+            ),
+            ctx,
+        )[0]
+        is True
+    )
 
-    assert evaluate_condition(
-        ConditionExpression(
-            left=NodeOutputRef(node_id="fetch", path="maybe"),
-            operator=ConditionOperator.NOT_EXISTS,
-        ),
-        ctx,
-    )[0] is True
+    assert (
+        evaluate_condition(
+            ConditionExpression(
+                left=NodeOutputRef(node_id="fetch", path="maybe"),
+                operator=ConditionOperator.NOT_EXISTS,
+            ),
+            ctx,
+        )[0]
+        is True
+    )
 
     # Bool cannot be compared numerically
     ctx.set_output("fetch", {"count": True, "truncated": False})
@@ -171,14 +183,17 @@ def test_condition_evaluator_operators_and_truncated_safety() -> None:
 
     # Partial data safety: truncated=True with count=50
     ctx.set_output("fetch", {"count": 50, "truncated": True})
-    assert evaluate_condition(
-        ConditionExpression(
-            left=NodeOutputRef(node_id="fetch", path="count"),
-            operator=ConditionOperator.GT,
-            right=5,
-        ),
-        ctx,
-    )[0] is True
+    assert (
+        evaluate_condition(
+            ConditionExpression(
+                left=NodeOutputRef(node_id="fetch", path="count"),
+                operator=ConditionOperator.GT,
+                right=5,
+            ),
+            ctx,
+        )[0]
+        is True
+    )
 
     with pytest.raises(ConditionEvaluationError):
         evaluate_condition(

@@ -1,0 +1,36 @@
+{
+	# For local HTTP testing use :80; for public HTTPS replace with your domain name
+	# e.g. voice2action.example.com
+}
+
+:80 {
+	request_body {
+		max_size 15MB
+	}
+
+	header {
+		X-Content-Type-Options "nosniff"
+		X-Frame-Options "DENY"
+		Referrer-Policy "strict-origin-when-cross-origin"
+	}
+
+	handle /api/* {
+		reverse_proxy backend:8000 {
+			transport http {
+				read_timeout 60s
+			}
+		}
+	}
+
+	handle /docs* {
+		reverse_proxy backend:8000
+	}
+
+	handle /openapi.json {
+		reverse_proxy backend:8000
+	}
+
+	handle {
+		reverse_proxy frontend:80
+	}
+}

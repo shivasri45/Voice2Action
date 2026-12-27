@@ -75,7 +75,11 @@ class Settings(BaseSettings):
     scheduler_misfire_grace_seconds: int = Field(default=60, ge=10, le=3600)
     scheduler_shutdown_timeout_seconds: float = Field(default=5.0, ge=1.0, le=30.0)
 
-    @field_validator("github_token", "telegram_bot_token", mode="before")
+    # Security & Resource Protection (Phase 9)
+    demo_access_token: SecretStr | None = Field(default=None)
+    ai_rate_limit_per_minute: int = Field(default=30, ge=0, le=600)
+
+    @field_validator("github_token", "telegram_bot_token", "demo_access_token", mode="before")
     @classmethod
     def empty_secret_to_none(cls, value: object) -> object:
         """Treat blank secret env values as unset."""

@@ -1,1 +1,47 @@
 @import "tailwindcss";
+
+:root {
+  --v2a-bg: #090d16;
+  --v2a-surface: #111827;
+  --v2a-elevated: #182231;
+  --v2a-border: #263244;
+  --v2a-primary: #6366f1;
+  --v2a-accent: #38bdf8;
+  --v2a-success: #22c55e;
+  --v2a-warning: #f59e0b;
+  --v2a-danger: #ef4444;
+  --v2a-text: #f8fafc;
+  --v2a-muted: #94a3b8;
+}
+
+html.light {
+  --v2a-bg: #f8fafc;
+  --v2a-surface: #ffffff;
+  --v2a-elevated: #f1f5f9;
+  --v2a-border: #e2e8f0;
+  --v2a-primary: #4f46e5;
+  --v2a-accent: #0284c7;
+  --v2a-success: #16a34a;
+  --v2a-warning: #d97706;
+  --v2a-danger: #dc2626;
+  --v2a-text: #0f172a;
+  --v2a-muted: #64748b;
+}
+
+body {
+  background-color: var(--v2a-bg);
+  color: var(--v2a-text);
+  font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, sans-serif;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *, *::before, *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}
+
+html.reduced-motion *, html.reduced-motion *::before, html.reduced-motion *::after {
+  animation-duration: 0.01ms !important;
+  transition-duration: 0.01ms !important;
+}

@@ -9,6 +9,7 @@ from app.core.config import Settings, get_settings
 from app.db.session import get_db
 from app.engine.preflight import PreflightCheckResult
 from app.engine.runtime import LocalExecutionManager
+from app.models.workflow import WorkflowRunStatus
 from app.schemas.run_api import (
     CancelRunResponse,
     PaginatedWorkflowRunListResponse,
@@ -99,6 +100,25 @@ def list_workflow_runs(
 ) -> PaginatedWorkflowRunListResponse:
     """List execution runs for a workflow."""
     return service.list_runs(workflow_id, limit=limit, offset=offset)
+
+
+@router.get("/runs", response_model=PaginatedWorkflowRunListResponse)
+def list_all_runs(
+    workflow_id: uuid.UUID | None = Query(default=None),
+    run_status: WorkflowRunStatus | None = Query(default=None, alias="status"),
+    trigger_source: str | None = Query(default=None),
+    limit: int = Query(default=20, ge=1, le=100),
+    offset: int = Query(default=0, ge=0),
+    service: RunService = Depends(get_run_service),
+) -> PaginatedWorkflowRunListResponse:
+    """List execution runs across workflows with optional filters."""
+    return service.list_all_runs(
+        workflow_id=workflow_id,
+        run_status=run_status,
+        trigger_source=trigger_source,
+        limit=limit,
+        offset=offset,
+    )
 
 
 @router.get("/runs/{run_id}", response_model=WorkflowRunResponse)

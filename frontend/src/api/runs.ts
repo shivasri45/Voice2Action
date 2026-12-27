@@ -62,6 +62,25 @@ export function listWorkflowRuns(
   )
 }
 
+export function listAllRuns(params?: {
+  workflowId?: string
+  status?: string
+  triggerSource?: string
+  limit?: number
+  offset?: number
+}): Promise<PaginatedWorkflowRunList> {
+  const search = new URLSearchParams()
+  if (params?.workflowId) search.set('workflow_id', params.workflowId)
+  if (params?.status) search.set('status', params.status)
+  if (params?.triggerSource) search.set('trigger_source', params.triggerSource)
+  if (params?.limit !== undefined) search.set('limit', String(params.limit))
+  if (params?.offset !== undefined) search.set('offset', String(params.offset))
+  const qs = search.toString()
+  return apiRequest<PaginatedWorkflowRunList>(
+    `/api/v1/runs${qs ? `?${qs}` : ''}`,
+  )
+}
+
 export function getWorkflowRun(runId: string): Promise<WorkflowRun> {
   return apiRequest<WorkflowRun>(`/api/v1/runs/${runId}`)
 }

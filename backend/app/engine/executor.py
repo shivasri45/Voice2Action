@@ -49,9 +49,7 @@ def _sanitize_metadata(value: Any) -> Any:
     if isinstance(value, dict):
         return {
             k: (
-                "[REDACTED]"
-                if str(k).lower() in _SENSITIVE_LOG_KEYS
-                else _sanitize_metadata(v)
+                "[REDACTED]" if str(k).lower() in _SENSITIVE_LOG_KEYS else _sanitize_metadata(v)
             )
             for k, v in value.items()
         }
@@ -261,9 +259,7 @@ class WorkflowExecutor:
                     nid: context.get_node_status(nid).value
                     for nid in graph_runtime.topological_order
                 },
-                "duration_ms": int(
-                    (_utc_now() - context.started_at).total_seconds() * 1000
-                ),
+                "duration_ms": int((_utc_now() - context.started_at).total_seconds() * 1000),
             },
         )
 

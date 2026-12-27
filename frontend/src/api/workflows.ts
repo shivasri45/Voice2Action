@@ -2,6 +2,7 @@ import type {
   HealthResponse,
   PaginatedWorkflowList,
   ReadinessResponse,
+  WorkflowSummary,
 } from '../types/workflow'
 import { apiRequest } from './client'
 
@@ -11,6 +12,12 @@ export function fetchHealth(): Promise<HealthResponse> {
 
 export function fetchReadiness(): Promise<ReadinessResponse> {
   return apiRequest<ReadinessResponse>('/api/v1/ready')
+}
+
+export function archiveWorkflow(workflowId: string): Promise<WorkflowSummary> {
+  return apiRequest<WorkflowSummary>(`/api/v1/workflows/${workflowId}`, {
+    method: 'DELETE',
+  })
 }
 
 export function listWorkflows(params?: {

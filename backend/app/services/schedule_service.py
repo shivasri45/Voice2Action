@@ -151,14 +151,17 @@ class ScheduleService:
         wf, ver = self._load_workflow_and_version(workflow_id)
         trigger, cron = self._validate_activation_prerequisites(wf, ver)
 
-        active_count = self.db.scalar(
-            select(func.count())
-            .select_from(WorkflowSchedule)
-            .where(
-                WorkflowSchedule.status == ScheduleStatus.ACTIVE.value,
-                WorkflowSchedule.workflow_id != wf.id,
+        active_count = (
+            self.db.scalar(
+                select(func.count())
+                .select_from(WorkflowSchedule)
+                .where(
+                    WorkflowSchedule.status == ScheduleStatus.ACTIVE.value,
+                    WorkflowSchedule.workflow_id != wf.id,
+                )
             )
-        ) or 0
+            or 0
+        )
         if active_count >= self.settings.scheduler_max_active_schedules:
             raise ConflictError(
                 f"Maximum active schedules ({self.settings.scheduler_max_active_schedules}) "
@@ -315,16 +318,22 @@ class ScheduleService:
 
     def get_scheduler_status(self) -> SchedulerStatusResponse:
         """Return sanitized operational status for the single-process scheduler."""
-        active_schedules = self.db.scalar(
-            select(func.count())
-            .select_from(WorkflowSchedule)
-            .where(WorkflowSchedule.status == ScheduleStatus.ACTIVE.value)
-        ) or 0
-        pending_runs = self.db.scalar(
-            select(func.count())
-            .select_from(WorkflowRun)
-            .where(WorkflowRun.status.in_(ACTIVE_RUN_STATUSES))
-        ) or 0
+        active_schedules = (
+            self.db.scalar(
+                select(func.count())
+                .select_from(WorkflowSchedule)
+                .where(WorkflowSchedule.status == ScheduleStatus.ACTIVE.value)
+            )
+            or 0
+        )
+        pending_runs = (
+            self.db.scalar(
+                select(func.count())
+                .select_from(WorkflowRun)
+                .where(WorkflowRun.status.in_(ACTIVE_RUN_STATUSES))
+            )
+            or 0
+        )
 
         last_rec = (
             self.scheduler_manager.last_reconciliation
@@ -340,9 +349,7 @@ class ScheduleService:
             ),
             active_schedules=active_schedules,
             registered_jobs=(
-                self.scheduler_manager.job_count()
-                if self.scheduler_manager is not None
-                else 0
+                self.scheduler_manager.job_count() if self.scheduler_manager is not None else 0
             ),
             pending_or_running_runs=pending_runs,
             last_reconciled_at=last_rec.reconciled_at if last_rec else None,

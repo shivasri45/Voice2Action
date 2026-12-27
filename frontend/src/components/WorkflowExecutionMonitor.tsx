@@ -1,4 +1,10 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
+import { synthesizeSpeech } from '../api/ai'
+import {
+  explainRunExecution,
+  getReceiptDownloadUrl,
+  getRunEvidence,
+} from '../api/innovations'
 import {
   approveWorkflowVersion,
   cancelWorkflowRun,
@@ -18,6 +24,11 @@ import {
   resumeWorkflow,
 } from '../api/schedules'
 import type {
+  ExecutionEvidenceReport,
+  ExplanationLanguage,
+  ExplanationResponse,
+} from '../types/innovations'
+import type {
   PreflightCheckResult,
   StepRun,
   StepRunStatus,
@@ -31,6 +42,10 @@ import type {
   WorkflowSchedule,
 } from '../types/schedules'
 import { WorkflowGraphPreview } from './WorkflowGraphPreview'
+import { WorkflowPatchPanel } from './WorkflowPatchPanel'
+import { WorkflowSimulatorPanel } from './WorkflowSimulatorPanel'
+
+type DetailTab = 'monitor' | 'patch' | 'simulate'
 
 const TERMINAL_RUN_STATUSES = new Set<WorkflowRunStatus>([
   'succeeded',
@@ -82,6 +97,13 @@ export function WorkflowExecutionMonitor({
     useState<SchedulePreviewResponse | null>(null)
   const [occurrences, setOccurrences] = useState<ScheduleOccurrence[]>([])
   const [isUpdatingSchedule, setIsUpdatingSchedule] = useState(false)
+  const [detailTab, setDetailTab] = useState<DetailTab>('monitor')
+  const [evidence, setEvidence] = useState<ExecutionEvidenceReport | null>(null)
+  const [explainLang, setExplainLang] = useState<ExplanationLanguage>('hinglish')
+  const [explanation, setExplanation] = useState<ExplanationResponse | null>(null)
+  const [isExplaining, setIsExplaining] = useState(false)
+  const [audioUrl, setAudioUrl] = useState<string | null>(null)
+  const [isSynthesizing, setIsSynthesizing] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const pollTimerRef = useRef<number | null>(null)
 
@@ -141,12 +163,15 @@ export function WorkflowExecutionMonitor({
 
   const refreshRun = useCallback(async (runId: string) => {
     try {
-      const [runResp, stepResp] = await Promise.all([
+      const [runResp, stepResp, evResp] = await Promise.all([
         getWorkflowRun(runId),
         getWorkflowRunSteps(runId),
+        getRunEvidence(runId).catch(() => null),
       ])
       setSelectedRun(runResp)
       setSteps(stepResp.items)
+      setEvidence(evResp)
+      setExplanation(null)
       setRuns((prev) =>
         prev.map((r) => (r.id === runResp.id ? runResp : r)),
       )
@@ -154,6 +179,38 @@ export function WorkflowExecutionMonitor({
       setError(err instanceof Error ? err.message : 'Failed to refresh run status.')
     }
   }, [])
+
+  const handleExplainRun = async () => {
+    if (!selectedRun) return
+    setIsExplaining(true)
+    setError(null)
+    try {
+      const res = await explainRunExecution(selectedRun.id, explainLang)
+      setExplanation(res)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Failed to generate explanation.')
+    } finally {
+      setIsExplaining(false)
+    }
+  }
+
+  const handleListenExplanation = async () => {
+    if (!explanation) return
+    setIsSynthesizing(true)
+    try {
+      const ttsLang = explainLang === 'en-IN' ? 'en-IN' : 'hi-IN'
+      const blob = await synthesizeSpeech(
+        explanation.explanation.slice(0, 1000),
+        ttsLang,
+      )
+      if (audioUrl) URL.revokeObjectURL(audioUrl)
+      setAudioUrl(URL.createObjectURL(blob))
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Audio synthesis failed.')
+    } finally {
+      setIsSynthesizing(false)
+    }
+  }
 
   // Bounded polling: stops automatically on terminal status or unmount
   useEffect(() => {
@@ -332,6 +389,49 @@ export function WorkflowExecutionMonitor({
           {error}
         </div>
       )}
+
+      <div className="flex gap-2 border-b border-slate-200 text-xs font-medium">
+        <button
+          type="button"
+          onClick={() => setDetailTab('monitor')}
+          className={`px-3 py-2 border-b-2 ${
+            detailTab === 'monitor'
+              ? 'border-indigo-600 text-indigo-600'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Execution &amp; Schedule Monitor
+        </button>
+        <button
+          type="button"
+          onClick={() => setDetailTab('patch')}
+          className={`px-3 py-2 border-b-2 ${
+            detailTab === 'patch'
+              ? 'border-indigo-600 text-indigo-600'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Edit with AI (Patch) &amp; Versions
+        </button>
+        <button
+          type="button"
+          onClick={() => setDetailTab('simulate')}
+          className={`px-3 py-2 border-b-2 ${
+            detailTab === 'simulate'
+              ? 'border-indigo-600 text-indigo-600'
+              : 'border-transparent text-slate-600 hover:text-slate-900'
+          }`}
+        >
+          Simulate &amp; What-If
+        </button>
+      </div>
+
+      {detailTab === 'patch' && detail ? (
+        <WorkflowPatchPanel detail={detail} onWorkflowUpdated={loadAll} />
+      ) : detailTab === 'simulate' && detail ? (
+        <WorkflowSimulatorPanel detail={detail} />
+      ) : (
+        <>
 
       {detail?.current_definition && (
         <div className="rounded-lg border border-slate-200 bg-white p-4">
@@ -655,8 +755,93 @@ export function WorkflowExecutionMonitor({
               ))}
             </div>
           )}
+
+          {selectedRun && (
+            <div className="mt-5 border-t border-slate-200 pt-4 space-y-3">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <h3 className="text-xs font-semibold text-slate-900">
+                  Execution Evidence &amp; Multilingual Explanation
+                </h3>
+                <div className="flex flex-wrap items-center gap-2 text-xs">
+                  <a
+                    href={getReceiptDownloadUrl(selectedRun.id, 'json')}
+                    download
+                    className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Download JSON Receipt
+                  </a>
+                  <a
+                    href={getReceiptDownloadUrl(selectedRun.id, 'markdown')}
+                    download
+                    className="rounded border border-slate-300 px-2.5 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    Markdown Receipt
+                  </a>
+                </div>
+              </div>
+
+              {evidence && (
+                <div className="rounded bg-slate-50 p-3 text-xs text-slate-700 space-y-1">
+                  <div>
+                    <strong>Version:</strong> v{evidence.workflow_version_number} •{' '}
+                    <strong>Provider Confirmations:</strong>{' '}
+                    {evidence.provider_confirmations.length}
+                  </div>
+                  {evidence.notes.map((n, i) => (
+                    <div key={i} className="text-[11px] text-slate-500">
+                      • {n}
+                    </div>
+                  ))}
+                </div>
+              )}
+
+              <div className="flex flex-wrap items-center gap-2">
+                <select
+                  value={explainLang}
+                  onChange={(e) =>
+                    setExplainLang(e.target.value as ExplanationLanguage)
+                  }
+                  className="rounded border border-slate-300 px-2 py-1 text-xs"
+                >
+                  <option value="hinglish">Hinglish</option>
+                  <option value="hi-IN">Hindi (hi-IN)</option>
+                  <option value="en-IN">English (en-IN)</option>
+                </select>
+                <button
+                  type="button"
+                  onClick={() => void handleExplainRun()}
+                  disabled={isExplaining}
+                  className="rounded bg-indigo-600 px-3 py-1 text-xs font-medium text-white hover:bg-indigo-700 disabled:bg-slate-300"
+                >
+                  {isExplaining ? 'Explaining...' : 'Explain with Sarvam'}
+                </button>
+                {explanation && (
+                  <button
+                    type="button"
+                    onClick={() => void handleListenExplanation()}
+                    disabled={isSynthesizing}
+                    className="rounded border border-slate-300 px-3 py-1 text-xs font-medium text-slate-700 hover:bg-slate-50"
+                  >
+                    {isSynthesizing ? 'Synthesizing...' : 'Listen (Bulbul)'}
+                  </button>
+                )}
+              </div>
+
+              {explanation && (
+                <div className="rounded border border-indigo-200 bg-indigo-50 p-3 text-xs text-indigo-950 space-y-2">
+                  <div>{explanation.explanation}</div>
+                  <div className="text-[11px] text-indigo-700">
+                    Source: {explanation.source}
+                  </div>
+                  {audioUrl && <audio controls src={audioUrl} className="w-full" />}
+                </div>
+              )}
+            </div>
+          )}
         </div>
       </div>
+        </>
+      )}
     </div>
   )
 }

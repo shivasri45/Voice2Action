@@ -11,11 +11,13 @@ const DEFAULT_TIMEZONE =
   Intl.DateTimeFormat().resolvedOptions().timeZone || 'Asia/Kolkata'
 
 export function WorkflowCompiler({
+  initialInstruction = '',
   onDraftSaved,
 }: {
-  onDraftSaved: () => void
+  initialInstruction?: string
+  onDraftSaved: (savedId?: string) => void
 }) {
-  const [instruction, setInstruction] = useState('')
+  const [instruction, setInstruction] = useState(initialInstruction)
   const [timezone, setTimezone] = useState(DEFAULT_TIMEZONE)
   const [clarifications, setClarifications] = useState<Record<string, string>>({})
   const [isCompiling, setIsCompiling] = useState(false)
@@ -69,7 +71,7 @@ export function WorkflowCompiler({
       setSaveMessage(
         `Saved draft "${saved.name}" (v${saved.current_version_number ?? 1}).`,
       )
-      onDraftSaved()
+      onDraftSaved(saved.id)
     } catch (err) {
       setCompileError(
         err instanceof Error ? err.message : 'Failed to save workflow draft.',

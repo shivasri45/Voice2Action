@@ -64,9 +64,7 @@ def run_startup_reconciliation(
         )
         for run in unfinished_runs:
             steps = list(
-                db.scalars(
-                    select(StepRun).where(StepRun.workflow_run_id == run.id)
-                ).all()
+                db.scalars(select(StepRun).where(StepRun.workflow_run_id == run.id)).all()
             )
             has_uncertain_external = False
             for step in steps:

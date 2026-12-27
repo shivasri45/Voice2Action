@@ -4,14 +4,17 @@ import uuid
 from collections.abc import AsyncGenerator
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, Request, Response
+from fastapi import FastAPI, Request, Response, status
 from fastapi.middleware.cors import CORSMiddleware
+from fastapi.responses import JSONResponse
 from starlette.middleware.base import RequestResponseEndpoint
 
 from app.api.v1.router import api_router
+from app.compiler.patch_compiler import PatchProposalStore
 from app.core.config import Settings, get_settings
 from app.core.exceptions import register_exception_handlers
 from app.core.logging import configure_logging, correlation_id_ctx, get_logger
+from app.core.security import SlidingWindowRateLimiter, is_billable_ai_path, tokens_match
 from app.db.session import DefaultSessionLocal, create_db_engine, create_session_factory
 from app.engine.runtime import LocalExecutionManager
 from app.integrations.github.client import GitHubClient
@@ -55,9 +58,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
             sarvam_http_client=sarvam_client,
         )
         override_engine = (
-            create_db_engine(settings.database_url)
-            if settings_override is not None
-            else None
+            create_db_engine(settings.database_url) if settings_override is not None else None
         )
         session_factory = (
             create_session_factory(override_engine)
@@ -80,6 +81,7 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         app_instance.state.session_factory = session_factory
         app_instance.state.execution_manager = execution_manager
         app_instance.state.scheduler_manager = scheduler_manager
+        app_instance.state.patch_proposal_store = PatchProposalStore()
         try:
             yield
         finally:
@@ -109,6 +111,58 @@ def create_app(settings_override: Settings | None = None) -> FastAPI:
         allow_methods=["GET", "POST", "PATCH", "DELETE", "OPTIONS"],
         allow_headers=["Content-Type", "Authorization", "X-Correlation-ID"],
     )
+
+    rate_limiter = SlidingWindowRateLimiter(settings.ai_rate_limit_per_minute)
+
+    @application.middleware("http")
+    async def security_and_rate_limit_middleware(
+        request: Request, call_next: RequestResponseEndpoint
+    ) -> Response:
+        path = request.url.path
+        if request.method != "OPTIONS" and path.startswith(settings.api_v1_prefix):
+            if settings.demo_access_token is not None and path not in {
+                f"{settings.api_v1_prefix}/health",
+                f"{settings.api_v1_prefix}/ready",
+            }:
+                auth_header = request.headers.get("Authorization", "")
+                bearer = (
+                    auth_header.removeprefix("Bearer ").strip()
+                    if auth_header.startswith("Bearer ")
+                    else None
+                )
+                provided = request.headers.get("X-Demo-Token") or bearer
+                expected = settings.demo_access_token.get_secret_value()
+                if not tokens_match(expected, provided):
+                    return JSONResponse(
+                        status_code=status.HTTP_401_UNAUTHORIZED,
+                        content={
+                            "error": {
+                                "code": "unauthorized",
+                                "message": "Valid demo access token is required.",
+                                "details": None,
+                                "correlation_id": correlation_id_ctx.get(),
+                            }
+                        },
+                    )
+
+            if is_billable_ai_path(path):
+                client_ip = request.client.host if request.client else "unknown"
+                if not rate_limiter.allow(client_ip):
+                    return JSONResponse(
+                        status_code=status.HTTP_429_TOO_MANY_REQUESTS,
+                        content={
+                            "error": {
+                                "code": "rate_limited",
+                                "message": (
+                                    "AI request rate limit exceeded. Please wait a minute."
+                                ),
+                                "details": None,
+                                "correlation_id": correlation_id_ctx.get(),
+                            }
+                        },
+                    )
+
+        return await call_next(request)
 
     @application.middleware("http")
     async def correlation_id_middleware(

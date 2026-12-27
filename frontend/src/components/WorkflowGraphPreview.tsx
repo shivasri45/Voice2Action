@@ -2,7 +2,15 @@ import { Background, Controls, type Edge, type Node, ReactFlow } from '@xyflow/r
 import '@xyflow/react/dist/style.css'
 import { useMemo } from 'react'
 import type { WorkflowDefinition } from '../types/compiler'
+import type { NodeDiffStatus } from '../types/innovations'
 import type { StepRunStatus } from '../types/runs'
+
+const DIFF_STYLE: Record<NodeDiffStatus, { background: string; border: string }> = {
+  unchanged: { background: '#ffffff', border: '1px solid #cbd5e1' },
+  added: { background: '#ecfdf5', border: '2px solid #10b981' },
+  removed: { background: '#fef2f2', border: '2px solid #ef4444' },
+  modified: { background: '#fffbeb', border: '2px solid #f59e0b' },
+}
 
 const STATUS_STYLE: Record<StepRunStatus, { background: string; border: string }> = {
   pending: { background: '#ffffff', border: '1px solid #cbd5e1' },
@@ -31,6 +39,7 @@ function formatConditionOperand(operand: unknown): string {
 function buildGraphElements(
   workflow: WorkflowDefinition,
   nodeStatuses?: Record<string, StepRunStatus>,
+  diffStatuses?: Record<string, NodeDiffStatus>,
 ): {
   nodes: Node[]
   edges: Edge[]
@@ -126,19 +135,30 @@ function buildGraphElements(
     }
 
     const status = nodeStatuses?.[node.id]
+    const diffStatus = diffStatuses?.[node.id]
     const defaultStyle = {
       background: node.type === 'condition' ? '#fffbeb' : '#ffffff',
       border: node.type === 'condition' ? '1px solid #f59e0b' : '1px solid #cbd5e1',
     }
-    const statusStyle = status ? STATUS_STYLE[status] : defaultStyle
+    const resolvedStyle = status
+      ? STATUS_STYLE[status]
+      : diffStatus
+        ? DIFF_STYLE[diffStatus]
+        : defaultStyle
+
+    const badgeText = status
+      ? `[${status.toUpperCase()}]`
+      : diffStatus && diffStatus !== 'unchanged'
+        ? `[${diffStatus.toUpperCase()}]`
+        : null
 
     rfNodes.push({
       id: node.id,
       position: { x: 40 + lvl * 260, y: 40 + rowIndex * 120 },
-      data: { label: status ? `${label}\n[${status.toUpperCase()}]` : label },
+      data: { label: badgeText ? `${label}\n${badgeText}` : label },
       style: {
-        background: statusStyle.background,
-        border: statusStyle.border,
+        background: resolvedStyle.background,
+        border: resolvedStyle.border,
         borderRadius: 8,
         padding: 10,
         fontSize: 12,
@@ -169,13 +189,15 @@ function buildGraphElements(
 export function WorkflowGraphPreview({
   workflow,
   nodeStatuses,
+  diffStatuses,
 }: {
   workflow: WorkflowDefinition
   nodeStatuses?: Record<string, StepRunStatus>
+  diffStatuses?: Record<string, NodeDiffStatus>
 }) {
   const { nodes, edges } = useMemo(
-    () => buildGraphElements(workflow, nodeStatuses),
-    [workflow, nodeStatuses],
+    () => buildGraphElements(workflow, nodeStatuses, diffStatuses),
+    [workflow, nodeStatuses, diffStatuses],
   )
 
   if (workflow.nodes.length === 0) {

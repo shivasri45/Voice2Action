@@ -51,3 +51,12 @@ export function listScheduleOccurrences(
 export function getSchedulerStatus(): Promise<SchedulerStatus> {
   return apiRequest<SchedulerStatus>('/api/v1/scheduler/status')
 }
+
+export function listAllSchedules(): Promise<{
+  items: WorkflowSchedule[]
+  total: number
+}> {
+  return apiRequest<{ items: WorkflowSchedule[]; total: number }>(
+    '/api/v1/schedules',
+  )
+}

@@ -87,9 +87,7 @@ class RunService:
             )
         return workflow, version
 
-    def _get_latest_approval(
-        self, version_id: uuid.UUID
-    ) -> WorkflowVersionApproval | None:
+    def _get_latest_approval(self, version_id: uuid.UUID) -> WorkflowVersionApproval | None:
         stmt = (
             select(WorkflowVersionApproval)
             .where(
@@ -266,15 +264,55 @@ class RunService:
         if workflow is None:
             raise NotFoundError(f"Workflow '{workflow_id}' not found.")
 
-        total = self.db.scalar(
-            select(func.count()).select_from(WorkflowRun).where(
-                WorkflowRun.workflow_id == workflow_id
+        total = (
+            self.db.scalar(
+                select(func.count())
+                .select_from(WorkflowRun)
+                .where(WorkflowRun.workflow_id == workflow_id)
             )
-        ) or 0
+            or 0
+        )
         rows = list(
             self.db.scalars(
                 select(WorkflowRun)
                 .where(WorkflowRun.workflow_id == workflow_id)
+                .order_by(WorkflowRun.created_at.desc())
+                .limit(limit)
+                .offset(offset)
+            ).all()
+        )
+        return PaginatedWorkflowRunListResponse(
+            items=[WorkflowRunResponse.model_validate(r) for r in rows],
+            total=total,
+            limit=limit,
+            offset=offset,
+        )
+
+    def list_all_runs(
+        self,
+        *,
+        workflow_id: uuid.UUID | None = None,
+        run_status: WorkflowRunStatus | None = None,
+        trigger_source: str | None = None,
+        limit: int = 20,
+        offset: int = 0,
+    ) -> PaginatedWorkflowRunListResponse:
+        """List runs across workflows with optional filters and bounded pagination."""
+        filters = []
+        if workflow_id is not None:
+            filters.append(WorkflowRun.workflow_id == workflow_id)
+        if run_status is not None:
+            filters.append(WorkflowRun.status == run_status.value)
+        if trigger_source is not None:
+            filters.append(WorkflowRun.trigger_source == trigger_source)
+
+        total = (
+            self.db.scalar(select(func.count()).select_from(WorkflowRun).where(*filters)) or 0
+        )
+        rows = list(
+            self.db.scalars(
+                select(WorkflowRun)
+                .where(*filters)
                 .order_by(WorkflowRun.created_at.desc())
                 .limit(limit)
                 .offset(offset)

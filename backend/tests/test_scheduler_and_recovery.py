@@ -177,9 +177,7 @@ def test_scheduled_dispatch_duplicate_and_overlap_protection(tmp_path: Path) -> 
             f"/api/v1/workflows/{wf_id}/approve",
             json={"acknowledge_external_side_effects": False},
         )
-        sched_id = uuid.UUID(
-            tc.post(f"/api/v1/workflows/{wf_id}/activate").json()["id"]
-        )
+        sched_id = uuid.UUID(tc.post(f"/api/v1/workflows/{wf_id}/activate").json()["id"])
         dispatcher = tc.app.state.scheduler_manager.dispatcher  # type: ignore[union-attr]
         occ_time = datetime(2026, 12, 27, 3, 30, tzinfo=UTC)
 

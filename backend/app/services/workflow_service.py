@@ -8,7 +8,7 @@ from sqlalchemy.orm import Session
 
 from app.core.exceptions import ConflictError, NotFoundError
 from app.models.schedule import ScheduleStatus, WorkflowSchedule
-from app.models.workflow import Workflow, WorkflowStatus
+from app.models.workflow import Workflow, WorkflowStatus, WorkflowVersion
 from app.repositories.workflow_repository import WorkflowRepository
 from app.scheduler.manager import SchedulerManager
 from app.schemas.workflow_api import (
@@ -20,6 +20,7 @@ from app.schemas.workflow_api import (
     WorkflowUpdateRequest,
     WorkflowVersionResponse,
 )
+from app.schemas.workflow_spec import WorkflowDefinition
 
 
 def _comparable_executable_definition(definition: dict[str, Any]) -> dict[str, Any]:
@@ -235,3 +236,71 @@ class WorkflowService:
             limit=limit,
             offset=offset,
         )
+
+    def get_workflow_version(
+        self,
+        *,
+        workflow_id: uuid.UUID,
+        version_id: uuid.UUID,
+    ) -> WorkflowVersionResponse:
+        """Retrieve a specific immutable workflow version."""
+        version = self.db.get(WorkflowVersion, version_id)
+        if version is None or version.workflow_id != workflow_id:
+            raise NotFoundError(
+                f"Workflow version '{version_id}' not found for workflow '{workflow_id}'."
+            )
+        return WorkflowVersionResponse.model_validate(version)
+
+    def apply_new_version_definition(
+        self,
+        *,
+        workflow_id: uuid.UUID,
+        expected_base_version_id: uuid.UUID | None,
+        new_definition: WorkflowDefinition,
+        executable_changed: bool = True,
+    ) -> WorkflowDetailResponse:
+        """Transactionally append a new immutable version and enforce schedule safety."""
+        workflow = self.repo.get_by_id(workflow_id)
+        if workflow is None:
+            raise NotFoundError(f"Workflow '{workflow_id}' was not found.")
+        if workflow.status == WorkflowStatus.ARCHIVED.value:
+            raise ConflictError("Archived workflows cannot be modified.")
+        if (
+            expected_base_version_id is not None
+            and workflow.current_version_id != expected_base_version_id
+        ):
+            raise ConflictError(
+                "Workflow has been modified since this proposal was generated; "
+                "please preview again against the current version."
+            )
+
+        incoming_def = new_definition.model_dump(mode="json")
+        try:
+            workflow.name = new_definition.name
+            workflow.description = new_definition.description
+            next_version = self.repo.get_max_version_number(workflow.id) + 1
+            self.repo.add_version(
+                workflow=workflow,
+                version_number=next_version,
+                definition=incoming_def,
+            )
+            if executable_changed:
+                if workflow.status == WorkflowStatus.ACTIVE.value:
+                    workflow.status = WorkflowStatus.PAUSED.value
+                sched = self.db.scalar(
+                    select(WorkflowSchedule).where(WorkflowSchedule.workflow_id == workflow.id)
+                )
+                if sched is not None and sched.status != ScheduleStatus.DISABLED.value:
+                    sched.status = ScheduleStatus.DISABLED.value
+                    if self.scheduler_manager is not None:
+                        self.scheduler_manager.unregister_schedule(sched.id)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+
+        self.db.expire_all()
+        updated = self.repo.get_by_id(workflow.id)
+        if updated is None:
+            raise NotFoundError(f"Workflow '{workflow_id}' was not found.")
+        return _to_workflow_detail_response(updated)
